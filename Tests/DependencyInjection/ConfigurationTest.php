@@ -27,11 +27,31 @@ class ConfigurationTest extends TestCase
             }
         }
 
-        $config = $this->process(['client_id' => 'app', 'tenants' => ['tenant']]);
+        $config = $this->process(['client_id' => 'app', 'tenants' => ['aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee']]);
 
         $this->assertSame('app', $config['client_id']);
-        $this->assertSame(['tenant'], $config['tenants']);
+        $this->assertSame(['aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'], $config['tenants']);
         $this->assertSame(Configuration::JWKS_URI, $config['jwks_uri']);
+    }
+
+    public function testTheTenantsAreNormalised(): void
+    {
+        $config = $this->process(['client_id' => 'app', 'tenants' => [' AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE ', '00000000-0000-0000-0000-000000000001']]);
+
+        $this->assertSame(['aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', '00000000-0000-0000-0000-000000000001'], $config['tenants']);
+    }
+
+    public function testTheTenantsMustBeGuids(): void
+    {
+        foreach (['tenant', 'contoso.onmicrosoft.com', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeee', '', 12345] as $tenant) {
+            try {
+                $this->process(['client_id' => 'app', 'tenants' => [$tenant]]);
+                $this->fail('Invalid tenant accepted: '.json_encode($tenant));
+            } catch (InvalidConfigurationException $exception) {
+                $this->assertStringContainsString('pumukit_teams.tenants', $exception->getMessage());
+                $this->assertStringContainsString('tenant ID (GUID)', $exception->getMessage());
+            }
+        }
     }
 
     private function process(array $config): array
