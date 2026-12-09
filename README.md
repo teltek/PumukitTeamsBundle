@@ -1,4 +1,98 @@
-TeamsBundle
-=================
+# TeamsBundle
 
-This bundles creates and endpoint to import Teams recording from PuMuKIT teams app.
+Bundle for the [PuMuKIT Video Platform 5.1](https://github.com/pumukit/PuMuKIT/tree/5.1.x). It creates the endpoints
+that receive the Microsoft Teams recordings that the users import from the PuMuKIT Teams app, and adds them to their
+personal series.
+
+## Installation
+
+```bash
+composer require teltek/pumukit-teams-bundle
+```
+
+If Symfony Flex does not do it, add the bundle to `config/bundles.php`:
+
+```php
+Pumukit\TeamsBundle\PumukitTeamsBundle::class => ['all' => true],
+```
+
+Import its routes, for example in `config/routes/pumukit_teams.yaml`:
+
+```yaml
+pumukit_teams:
+    resource: "@PumukitTeamsBundle/Resources/config/routing.yml"
+    prefix:   /
+```
+
+Configure the app registration of the Teams app and the tenant of the institution in
+`config/packages/pumukit_teams.yaml`. PuMuKIT does not start without it:
+
+```yaml
+pumukit_teams:
+    client_id: 'dbc1439d-d67a-4025-b038-13e0deceab7c'
+    tenants: ['<tenant ID of the institution>']
+```
+
+The tenant ID of an institution is in **Azure Portal → Microsoft Entra ID → Overview**.
+
+Give the **Access the Teams API** permission (`ROLE_ACCESS_TEAMS_API`) to the permission profiles of the users that
+import recordings, in **PuMuKIT admin → Permission profiles**.
+
+No change in `security.yaml` is needed: the bundle validates the token itself.
+
+## Configuration
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `client_id` | required | Application (client) ID of the Azure AD app registration of the Teams app |
+| `tenants` | required, at least one | Azure AD tenant IDs whose users can import recordings |
+| `jwks_uri` | `https://login.microsoftonline.com/common/discovery/v2.0/keys` | URL of the public keys that sign the Teams tokens |
+
+The keys are cached in the `cache.app` pool of PuMuKIT.
+
+## API
+
+| Route | Parameters | Response |
+|-------|------------|----------|
+| `POST /teams/check` | `teamsId` | `{"imported": true}` or `{"imported": false}` |
+| `POST /teams/import` | `teamsId`, `file` | `"Imported!"` |
+
+Both routes need the Teams SSO token of the user in `Authorization: Bearer`, the one that
+`microsoftTeams.authentication.getAuthToken()` returns in the Teams app. The recording is imported for the user of
+the token; the `email` field of the request is ignored. PuMuKIT accepts the token if:
+
+- it is signed with one of the Microsoft keys of `jwks_uri`, which are cached for a day and fetched again, at most
+  every 5 minutes, when a token has an unknown key;
+- it has not expired, with 2 minutes of margin;
+- its tenant (`tid`) is one of `tenants`, and its issuer is the one of that tenant, version 1 or 2;
+- its audience is `client_id` or the Application ID URI `api://{domain}/{client_id}`, and it has the `access_as_user`
+  scope;
+- its `email`, `preferred_username` or `upn` claim is the email of an enabled PuMuKIT user, without case distinction,
+  with the `ROLE_ACCESS_TEAMS_API` permission.
+
+Otherwise the routes answer:
+
+| Status | When |
+|--------|------|
+| `401` | The token is missing or not valid. With `WWW-Authenticate: Bearer` |
+| `403` | There is no enabled PuMuKIT user with the email of the token and the `ROLE_ACCESS_TEAMS_API` permission |
+| `400` | `teamsId` is missing, or the file is missing or was not uploaded correctly |
+| `503` | The Microsoft keys cannot be fetched from `jwks_uri` |
+
+The errors are JSON, for example `{"error": "User not allowed"}`.
+
+## Upgrade from versions without token authentication
+
+Before, the API trusted the `email` field of the request, so anybody could import files into the personal series of
+any user, or find out whether an email had an account. Now it needs the Teams SSO token. To upgrade an installation:
+
+1. Deploy first a version of the PuMuKIT Teams app (middleware) that sends the token in `Authorization: Bearer`.
+   The previous versions, which do not, get `401` from the new bundle.
+2. Give the **Access the Teams API** permission to the permission profiles of the users that import recordings,
+   for example the one of the teachers. Before, the permission existed but it was not checked; users without it get
+   `403`.
+3. In the same deployment, create `config/packages/pumukit_teams.yaml` with `client_id` and the `tenants` of the
+   institution, as in [Installation](#installation), and update the bundle with
+   `composer update teltek/pumukit-teams-bundle --with-dependencies`, which also installs `firebase/php-jwt` and
+   `symfony/http-client`. Do both before clearing the cache: the previous versions of the bundle reject these options,
+   and the new one does not start without them.

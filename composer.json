@@ -18,7 +18,9 @@
     ],
     "require": {
         "php": "^8.2",
-        "pumukit/pumukit": "^5.0"
+        "firebase/php-jwt": "^7.0",
+        "pumukit/pumukit": "^5.0",
+        "symfony/http-client": "^5.4"
     },
     "autoload": {
         "psr-4": {
