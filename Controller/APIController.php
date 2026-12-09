@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Pumukit\TeamsBundle\Controller;
 
 use Pumukit\TeamsBundle\Services\APIService;
-use Pumukit\TeamsBundle\Services\SSOService;
+use Pumukit\TeamsBundle\Services\TeamsApiException;
+use Pumukit\TeamsBundle\Services\TeamsAuthenticator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -17,12 +19,12 @@ use Symfony\Component\Routing\Annotation\Route;
  */
 class APIController extends AbstractController
 {
-    private SSOService $ssoService;
+    private TeamsAuthenticator $authenticator;
     private APIService $apiService;
 
-    public function __construct(SSOService $ssoService, APIService $APIService)
+    public function __construct(TeamsAuthenticator $authenticator, APIService $APIService)
     {
-        $this->ssoService = $ssoService;
+        $this->authenticator = $authenticator;
         $this->apiService = $APIService;
     }
 
@@ -31,13 +33,16 @@ class APIController extends AbstractController
      */
     public function import(Request $request): Response
     {
-        $user = $this->ssoService->isAllowedUser($request->request->get('email'));
-        if (!$user) {
-            return new JsonResponse('User not allowed', Response::HTTP_FORBIDDEN);
+        try {
+            $user = $this->authenticator->authenticate($request);
+            $teamsId = $this->teamsId($request);
+            $file = $request->files->get('file');
+            if (!$file instanceof UploadedFile || !$file->isValid()) {
+                throw TeamsApiException::badRequest('Missing recording');
+            }
+        } catch (TeamsApiException $exception) {
+            return $this->error($exception);
         }
-
-        $teamsId = $request->request->get('teamsId');
-        $file = $request->files->get('file');
 
         $this->apiService->create($user, $teamsId, $file);
 
@@ -49,18 +54,31 @@ class APIController extends AbstractController
      */
     public function wasImported(Request $request): Response
     {
-        $user = $this->ssoService->isAllowedUser($request->request->get('email'));
-        if (!$user) {
-            return new JsonResponse('User not allowed', Response::HTTP_FORBIDDEN);
+        try {
+            $this->authenticator->authenticate($request);
+            $teamsId = $this->teamsId($request);
+        } catch (TeamsApiException $exception) {
+            return $this->error($exception);
         }
 
-        $teamsId = $request->request->get('teamsId');
+        return new JsonResponse(['imported' => $this->apiService->find($teamsId)]);
+    }
 
-        $wasImported = $this->apiService->find($teamsId);
-        if ($wasImported) {
-            return new JsonResponse(['imported' => true]);
+    private function teamsId(Request $request): string
+    {
+        $teamsId = $request->request->all()['teamsId'] ?? '';
+        $teamsId = is_string($teamsId) ? trim($teamsId) : '';
+        if ('' === $teamsId || strlen($teamsId) > 1024) {
+            throw TeamsApiException::badRequest('Missing teamsId');
         }
 
-        return new JsonResponse(['imported' => false]);
+        return $teamsId;
+    }
+
+    private function error(TeamsApiException $exception): JsonResponse
+    {
+        $headers = Response::HTTP_UNAUTHORIZED === $exception->status ? ['WWW-Authenticate' => 'Bearer'] : [];
+
+        return new JsonResponse(['error' => $exception->getMessage()], $exception->status, $headers);
     }
 }

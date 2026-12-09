@@ -14,5 +14,11 @@ services:
   Pumukit\TeamsBundle\Services\MultimediaObjectUpdaterService:
     class: Pumukit\TeamsBundle\Services\MultimediaObjectUpdaterService
 
-  Pumukit\TeamsBundle\Services\SSOService:
-    class: Pumukit\TeamsBundle\Services\SSOService
+  Pumukit\TeamsBundle\Services\TokenValidator:
+    arguments:
+      $cache: '@cache.app'
+      $clientId: '%pumukit_teams.client_id%'
+      $tenants: '%pumukit_teams.tenants%'
+      $jwksUri: '%pumukit_teams.jwks_uri%'
+
+  Pumukit\TeamsBundle\Services\TeamsAuthenticator: ~
