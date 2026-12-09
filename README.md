@@ -90,12 +90,19 @@ The errors are JSON, for example `{"error": "User not allowed"}`.
 Before, the API trusted the `email` field of the request, so anybody could import files into the personal series of
 any user, or find out whether an email had an account. Now it needs the Teams SSO token. To upgrade an installation:
 
-1. Deploy first a version of the PuMuKIT Teams app (middleware) that sends the token in `Authorization: Bearer`.
+1. Check how the users are identified. The version 1 access tokens of the members of a tenant carry only the `upn`
+   claim (`email` only for guests or when it is configured as optional claim; `preferred_username` only in
+   version 2 tokens), and the previous middleware matched the users by the `mail` or `userPrincipalName` of
+   Microsoft Graph. Before deploying, decode a real SSO token of a teacher (for example at jwt.ms) and compare its
+   `upn` (or `email`) with the email of that user in PuMuKIT. If they differ, every teacher would get `403`: add
+   the optional `email` claim to the access token in the App Registration (Token configuration, Add optional
+   claim, Access, `email`).
+2. Deploy a version of the PuMuKIT Teams app (middleware) that sends the token in `Authorization: Bearer`.
    The previous versions, which do not, get `401` from the new bundle.
-2. Give the **Access the Teams API** permission to the permission profiles of the users that import recordings,
+3. Give the **Access the Teams API** permission to the permission profiles of the users that import recordings,
    for example the one of the teachers. Before, the permission existed but it was not checked; users without it get
    `403`.
-3. Create `config/packages/pumukit_teams.yaml` with `client_id` and the `tenants` of the institution, as in
+4. Create `config/packages/pumukit_teams.yaml` with `client_id` and the `tenants` of the institution, as in
    [Installation](#installation), **first**, and then, in the same deployment and without clearing the cache in
    between, update the bundle with `composer update teltek/pumukit-teams-bundle --with-dependencies`, which also
    installs `firebase/php-jwt` and `symfony/http-client`. The `auto-scripts` of PuMuKIT 5 run `cache:clear` after
