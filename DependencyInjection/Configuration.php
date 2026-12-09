@@ -10,6 +10,7 @@ use Symfony\Component\Config\Definition\ConfigurationInterface;
 class Configuration implements ConfigurationInterface
 {
     public const JWKS_URI = 'https://login.microsoftonline.com/common/discovery/v2.0/keys';
+    private const GUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
     public function getConfigTreeBuilder(): TreeBuilder
     {
@@ -30,7 +31,16 @@ class Configuration implements ConfigurationInterface
             ->isRequired()
             ->requiresAtLeastOneElement()
             ->info('Azure AD tenant IDs whose users can import recordings')
-            ->scalarPrototype()->cannotBeEmpty()->end()
+            ->scalarPrototype()
+            ->beforeNormalization()
+            ->ifString()
+            ->then(static fn (string $tenant): string => strtolower(trim($tenant)))
+            ->end()
+            ->validate()
+            ->ifTrue(static fn ($tenant): bool => !is_string($tenant) || !preg_match(self::GUID, $tenant))
+            ->thenInvalid('%s is not an Azure AD tenant ID (GUID), like 00000000-0000-0000-0000-000000000000')
+            ->end()
+            ->end()
             ->end()
             ->scalarNode('jwks_uri')
             ->defaultValue(self::JWKS_URI)

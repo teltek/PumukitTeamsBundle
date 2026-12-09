@@ -45,7 +45,7 @@ No change in `security.yaml` is needed: the bundle validates the token itself.
 | Option | Default | Description |
 |--------|---------|-------------|
 | `client_id` | required | Application (client) ID of the Azure AD app registration of the Teams app |
-| `tenants` | required, at least one | Azure AD tenant IDs whose users can import recordings |
+| `tenants` | required, at least one | Azure AD tenant IDs (GUIDs) whose users can import recordings |
 | `jwks_uri` | `https://login.microsoftonline.com/common/discovery/v2.0/keys` | URL of the public keys that sign the Teams tokens |
 
 The keys are cached in the `cache.app` pool of PuMuKIT.
@@ -70,7 +70,11 @@ the token; the `email` field of the request is ignored. PuMuKIT accepts the toke
 - its `email`, `preferred_username` or `upn` claim is the email of an enabled PuMuKIT user, without case distinction,
   with the `ROLE_ACCESS_TEAMS_API` permission.
 
-Otherwise the routes answer:
+The user is matched by the `email` claim of the token, then by `preferred_username` and `upn`, against the email of
+the PuMuKIT user, so the PuMuKIT users must have the same email as the account they use in Teams; otherwise they get
+`403`.
+
+If the request is not accepted, the routes answer:
 
 | Status | When |
 |--------|------|
@@ -91,8 +95,10 @@ any user, or find out whether an email had an account. Now it needs the Teams SS
 2. Give the **Access the Teams API** permission to the permission profiles of the users that import recordings,
    for example the one of the teachers. Before, the permission existed but it was not checked; users without it get
    `403`.
-3. In the same deployment, create `config/packages/pumukit_teams.yaml` with `client_id` and the `tenants` of the
-   institution, as in [Installation](#installation), and update the bundle with
-   `composer update teltek/pumukit-teams-bundle --with-dependencies`, which also installs `firebase/php-jwt` and
-   `symfony/http-client`. Do both before clearing the cache: the previous versions of the bundle reject these options,
-   and the new one does not start without them.
+3. Create `config/packages/pumukit_teams.yaml` with `client_id` and the `tenants` of the institution, as in
+   [Installation](#installation), **first**, and then, in the same deployment and without clearing the cache in
+   between, update the bundle with `composer update teltek/pumukit-teams-bundle --with-dependencies`, which also
+   installs `firebase/php-jwt` and `symfony/http-client`. The `auto-scripts` of PuMuKIT 5 run `cache:clear` after
+   `composer update`, and that `cache:clear` fails if the file does not exist yet, because the new bundle does not
+   start without it. Do not clear the cache between the two steps either: the previous versions of the bundle reject
+   these options.
