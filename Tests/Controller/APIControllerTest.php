@@ -126,4 +126,102 @@ class APIControllerTest extends TeamsTestCase
         $this->post('/teams/check', $this->token(), ['teamsId' => 'recording']);
         $this->assertResponseIsSuccessful();
     }
+
+    public function testTheSameUserCannotImportTheSameRecordingTwice(): void
+    {
+        $this->user();
+        $token = $this->token();
+
+        $this->post('/teams/import', $token, ['teamsId' => 'A'], ['file' => $this->recording()]);
+        $this->assertResponseStatusCodeSame(200);
+
+        $this->assertSame(['imported' => true], $this->post('/teams/import', $token, ['teamsId' => 'A'], ['file' => $this->recording()]));
+        $this->assertResponseStatusCodeSame(409);
+
+        $this->assertSame(['imported' => true], $this->post('/teams/check', $token, ['teamsId' => 'A']));
+        $this->assertSame(1, $this->importedRecordings());
+    }
+
+    public function testAnotherUserCanImportTheSameRecording(): void
+    {
+        $this->user();
+        $this->user('other@example.com');
+
+        $this->post('/teams/import', $this->token(), ['teamsId' => 'A'], ['file' => $this->recording()]);
+        $this->assertResponseStatusCodeSame(200);
+
+        $otherToken = $this->token(['upn' => 'other@example.com']);
+        $this->assertSame(['imported' => false], $this->post('/teams/check', $otherToken, ['teamsId' => 'A']));
+
+        $this->post('/teams/import', $otherToken, ['teamsId' => 'A'], ['file' => $this->recording()]);
+        $this->assertResponseStatusCodeSame(200);
+        $this->assertSame(2, $this->importedRecordings());
+    }
+
+    public function testTheContentHashDetectsTheSameRecordingUnderAnotherId(): void
+    {
+        $this->user();
+        $token = $this->token();
+        $hash = 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=';
+
+        $this->post('/teams/import', $token, ['teamsId' => 'A', 'contentHash' => $hash], ['file' => $this->recording()]);
+        $this->assertResponseStatusCodeSame(200);
+
+        $this->assertSame(['imported' => true], $this->post('/teams/check', $token, ['teamsId' => 'B', 'contentHash' => $hash]));
+        $this->assertSame(['imported' => false], $this->post('/teams/check', $token, ['teamsId' => 'B']));
+
+        $this->post('/teams/import', $token, ['teamsId' => 'B', 'contentHash' => $hash], ['file' => $this->recording()]);
+        $this->assertResponseStatusCodeSame(409);
+        $this->assertSame(1, $this->importedRecordings());
+    }
+
+    public function testTheTitleAndTheTeamsPropertiesAreSaved(): void
+    {
+        $teacher = $this->user();
+
+        $this->post('/teams/import', $this->token(), [
+            'teamsId' => 'A',
+            'contentHash' => 'AAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+            'title' => 'Clase 3',
+            'origin' => 'channel',
+            'teamId' => 'team-1',
+            'channelId' => 'channel-1',
+        ], ['file' => $this->recording()]);
+        $this->assertResponseStatusCodeSame(200);
+
+        $this->dm->clear();
+        $multimediaObject = $this->dm->getRepository(MultimediaObject::class)->findOneBy(['properties.teamsId' => 'A']);
+        $this->assertInstanceOf(MultimediaObject::class, $multimediaObject);
+        $locales = self::getContainer()->getParameter('pumukit.locales');
+        $this->assertSame(array_fill_keys($locales, 'Clase 3'), $multimediaObject->getI18nTitle());
+        $this->assertSame((string) $teacher->getId(), $multimediaObject->getProperty('teamsImportedBy'));
+        $this->assertSame('AAAAAAAAAAAAAAAAAAAAAAAAAAA=', $multimediaObject->getProperty('teamsContentHash'));
+        $this->assertSame('channel', $multimediaObject->getProperty('teamsOrigin'));
+        $this->assertSame('team-1', $multimediaObject->getProperty('teamsTeamId'));
+        $this->assertSame('channel-1', $multimediaObject->getProperty('teamsChannelId'));
+    }
+
+    public function testInvalidHashOrOriginIsRejected(): void
+    {
+        $this->user();
+        $token = $this->token();
+        $invalid = [
+            ['contentHash' => 'not-a-hash'],
+            ['contentHash' => 'AAAAAAAAAAAAAAAAAAAAAAAAAAAA'],
+            ['origin' => 'other'],
+            ['teamId' => str_repeat('a', 257)],
+            ['channelId' => str_repeat('a', 257)],
+        ];
+
+        foreach ($invalid as $case => $extra) {
+            $parameters = array_merge(['teamsId' => 'A'], $extra);
+            $this->post('/teams/check', $token, $parameters);
+            $this->assertResponseStatusCodeSame(400, 'check '.$case);
+            $response = $this->post('/teams/import', $token, $parameters, ['file' => $this->recording()]);
+            $this->assertResponseStatusCodeSame(400, 'import '.$case);
+            $this->assertArrayHasKey('error', $response);
+        }
+
+        $this->assertSame(0, $this->importedRecordings());
+    }
 }
