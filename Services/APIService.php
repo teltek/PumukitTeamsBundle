@@ -13,6 +13,7 @@ use Pumukit\SchemaBundle\Document\Series;
 use Pumukit\SchemaBundle\Document\User;
 use Pumukit\SchemaBundle\Services\FactoryService;
 use Pumukit\SchemaBundle\Services\PersonalSeriesService;
+use Pumukit\TeamsBundle\PumukitTeamsBundle;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class APIService
@@ -36,25 +37,27 @@ class APIService
         $this->factoryService = $factoryService;
     }
 
-    public function find(string $teamsId): bool
+    public function find(User $user, string $teamsId, ?string $contentHash): bool
     {
-        $multimediaObject = $this->documentManager->getRepository(MultimediaObject::class)->findOneBy([
-            'properties.teamsId' => $teamsId,
-        ]);
-
-        if (!$multimediaObject instanceof MultimediaObject) {
-            return false;
+        $identifiers = [['properties.teamsId' => $teamsId]];
+        if (null !== $contentHash) {
+            $identifiers[] = ['properties.'.PumukitTeamsBundle::CONTENT_HASH_PROPERTY => $contentHash];
         }
 
-        return true;
+        $multimediaObject = $this->documentManager->getRepository(MultimediaObject::class)->findOneBy([
+            'properties.'.PumukitTeamsBundle::IMPORTED_BY_PROPERTY => (string) $user->getId(),
+            '$or' => $identifiers,
+        ]);
+
+        return $multimediaObject instanceof MultimediaObject;
     }
 
-    public function create(User $user, string $teamsId, UploadedFile $file): void
+    public function create(User $user, ImportData $data, UploadedFile $file): void
     {
         $series = $this->getOrCreatePersonalSeriesForApi($user);
 
         $multimediaObject = $this->factoryService->createMultimediaObject($series, true, $user);
-        $this->multimediaObjectUpdaterService->addTeamsProperty($multimediaObject, $teamsId);
+        $this->multimediaObjectUpdaterService->addTeamsData($multimediaObject, $user, $data);
 
         $jobOptions = new JobOptions(self::DEFAULT_PROFILE, 2, 'en', []);
         $this->jobCreator->fromUploadedFile($multimediaObject, $file, $jobOptions);

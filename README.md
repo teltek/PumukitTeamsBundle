@@ -54,8 +54,22 @@ The keys are cached in the `cache.app` pool of PuMuKIT.
 
 | Route | Parameters | Response |
 |-------|------------|----------|
-| `POST /teams/check` | `teamsId` | `{"imported": true}` or `{"imported": false}` |
-| `POST /teams/import` | `teamsId`, `file` | `"Imported!"` |
+| `POST /teams/check` | `teamsId`, `contentHash` (optional) | `{"imported": true}` or `{"imported": false}` |
+| `POST /teams/import` | `teamsId`, `file`, optional: `contentHash`, `origin`, `teamId`, `channelId`, `title` | `"Imported!"`, or `409` `{"imported": true}` if the user already imported it |
+
+Optional parameters:
+
+| Parameter | Description |
+|-----------|-------------|
+| `contentHash` | OneDrive `quickXorHash` of the file: Base64 of 28 characters (`^[A-Za-z0-9+/]{27}=$`) |
+| `origin` | `meeting`, `onedrive` or `channel` |
+| `teamId`, `channelId` | Teams team and channel of the recording, up to 256 characters |
+| `title` | Title of the new multimedia object, in all the languages of `pumukit.locales` |
+
+A recording counts as already imported **per PuMuKIT user**: the user of the token has an object with the same
+`teamsId` or, if `contentHash` is sent, the same `contentHash`. Another user can import the same recording. The
+values are saved in the properties `teamsId`, `teamsImportedBy` (id of the user), `teamsContentHash`, `teamsOrigin`,
+`teamsTeamId` and `teamsChannelId` of the multimedia object.
 
 Both routes need the Teams SSO token of the user in `Authorization: Bearer`, the one that
 `microsoftTeams.authentication.getAuthToken()` returns in the Teams app. The recording is imported for the user of
@@ -80,7 +94,8 @@ If the request is not accepted, the routes answer:
 |--------|------|
 | `401` | The token is missing or not valid. With `WWW-Authenticate: Bearer` |
 | `403` | There is no enabled PuMuKIT user with the email of the token and the `ROLE_ACCESS_TEAMS_API` permission |
-| `400` | `teamsId` is missing, or the file is missing or was not uploaded correctly |
+| `400` | `teamsId` is missing, `contentHash`, `origin`, `teamId` or `channelId` are not valid, or the file is missing or was not uploaded correctly |
+| `409` | `/teams/import` only: the user already imported the recording |
 | `503` | The Microsoft keys cannot be fetched from `jwks_uri` |
 
 The errors are JSON, for example `{"error": "User not allowed"}`.
