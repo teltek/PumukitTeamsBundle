@@ -10,6 +10,8 @@ services:
 
   Pumukit\TeamsBundle\Services\APIService:
     class: Pumukit\TeamsBundle\Services\APIService
+    arguments:
+      $profile: '%pumukit_teams.profile%'
 
   Pumukit\TeamsBundle\Services\MultimediaObjectUpdaterService:
     class: Pumukit\TeamsBundle\Services\MultimediaObjectUpdaterService

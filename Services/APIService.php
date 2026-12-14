@@ -18,23 +18,24 @@ use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class APIService
 {
-    public const DEFAULT_PROFILE = 'master_copy';
-
     private $documentManager;
     private $multimediaObjectUpdaterService;
     private $jobCreator;
     private $factoryService;
+    private string $profile;
 
     public function __construct(
         DocumentManager $documentManager,
         MultimediaObjectUpdaterService $multimediaObjectUpdaterService,
         JobCreator $jobCreator,
-        FactoryService $factoryService
+        FactoryService $factoryService,
+        string $profile
     ) {
         $this->documentManager = $documentManager;
         $this->multimediaObjectUpdaterService = $multimediaObjectUpdaterService;
         $this->jobCreator = $jobCreator;
         $this->factoryService = $factoryService;
+        $this->profile = $profile;
     }
 
     public function find(User $user, string $teamsId, ?string $contentHash): bool
@@ -59,7 +60,7 @@ class APIService
         $multimediaObject = $this->factoryService->createMultimediaObject($series, true, $user);
         $this->multimediaObjectUpdaterService->addTeamsData($multimediaObject, $user, $data);
 
-        $jobOptions = new JobOptions(self::DEFAULT_PROFILE, 2, 'en', []);
+        $jobOptions = new JobOptions($this->profile, 2, 'en', []);
         $this->jobCreator->fromUploadedFile($multimediaObject, $file, $jobOptions);
     }
 

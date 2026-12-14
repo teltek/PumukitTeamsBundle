@@ -32,6 +32,17 @@ class ConfigurationTest extends TestCase
         $this->assertSame('app', $config['client_id']);
         $this->assertSame(['aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'], $config['tenants']);
         $this->assertSame(Configuration::JWKS_URI, $config['jwks_uri']);
+        $this->assertSame(Configuration::PROFILE, $config['profile']);
+    }
+
+    public function testTheProfileOfTheImportsCanBeChanged(): void
+    {
+        $config = $this->process(['client_id' => 'app', 'tenants' => ['aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'], 'profile' => 'master_copy']);
+
+        $this->assertSame('master_copy', $config['profile']);
+
+        $this->expectException(InvalidConfigurationException::class);
+        $this->process(['client_id' => 'app', 'tenants' => ['aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'], 'profile' => '']);
     }
 
     public function testTheTenantsAreNormalised(): void

@@ -47,8 +47,35 @@ No change in `security.yaml` is needed: the bundle validates the token itself.
 | `client_id` | required | Application (client) ID of the Azure AD app registration of the Teams app |
 | `tenants` | required, at least one | Azure AD tenant IDs (GUIDs) whose users can import recordings |
 | `jwks_uri` | `https://login.microsoftonline.com/common/discovery/v2.0/keys` | URL of the public keys that sign the Teams tokens |
+| `profile` | `teams_master_broadcastable` | Encoder profile of the imported recordings. It must exist in `pumukit_encoder.profiles`, or PuMuKIT does not start |
 
 The keys are cached in the `cache.app` pool of PuMuKIT.
+
+## Encoding
+
+The bundle adds the encoder profile `teams_master_broadcastable` to `pumukit_encoder.profiles`. The Teams recordings
+are MP4 with H.264 (`yuv420p`) and AAC, which the browsers play, so the profile only repackages them with the index at
+the start (`-c copy -movflags +faststart`): it takes seconds and keeps the quality. Any other file, for example a
+video in another format picked from OneDrive, is encoded with `libx264` and `libfdk_aac`, as `video_master_broadcastable`.
+The result is the master track and the track that is played (`master` and `display` tags), so PuMuKIT does not
+generate other jobs for it.
+
+To change the profile, redefine it or any of its options in `config/packages/encoder.yaml`:
+
+```yaml
+pumukit_encoder:
+    profiles:
+        teams_master_broadcastable:
+            bat: ...
+```
+
+or use another one, for example the previous behaviour, a copy of the file as master and then the encoding of
+`video_broadcastable` for the publication channels of the object:
+
+```yaml
+pumukit_teams:
+    profile: master_copy
+```
 
 ## API
 

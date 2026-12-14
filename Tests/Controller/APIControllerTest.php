@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Pumukit\TeamsBundle\Tests\Controller;
 
 use Firebase\JWT\JWT;
+use Pumukit\EncoderBundle\Document\Job;
 use Pumukit\SchemaBundle\Document\MultimediaObject;
 use Pumukit\SchemaBundle\Document\User;
+use Pumukit\TeamsBundle\DependencyInjection\Configuration;
 use Pumukit\TeamsBundle\Tests\TeamsTestCase;
 
 /**
@@ -73,6 +75,9 @@ class APIControllerTest extends TeamsTestCase
         $this->assertInstanceOf(MultimediaObject::class, $multimediaObject);
         $this->assertSame($multimediaObject->getSeries()->getId(), $this->dm->getRepository(User::class)->find($teacher->getId())->getPersonalSeries());
         $this->assertNull($this->dm->getRepository(User::class)->find($other->getId())->getPersonalSeries());
+        $job = $this->dm->getRepository(Job::class)->findOneBy(['mm_id' => $multimediaObject->getId()]);
+        $this->assertInstanceOf(Job::class, $job);
+        $this->assertSame(Configuration::PROFILE, $job->getProfile());
 
         $this->assertSame(['imported' => true], $this->post('/teams/check', $token, ['teamsId' => 'recording-1']));
     }

@@ -10,6 +10,7 @@ use Symfony\Component\Config\Definition\ConfigurationInterface;
 class Configuration implements ConfigurationInterface
 {
     public const JWKS_URI = 'https://login.microsoftonline.com/common/discovery/v2.0/keys';
+    public const PROFILE = 'teams_master_broadcastable';
     private const GUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
     public function getConfigTreeBuilder(): TreeBuilder
@@ -46,6 +47,11 @@ class Configuration implements ConfigurationInterface
             ->defaultValue(self::JWKS_URI)
             ->cannotBeEmpty()
             ->info('URL of the public keys that sign the Teams tokens')
+            ->end()
+            ->scalarNode('profile')
+            ->defaultValue(self::PROFILE)
+            ->cannotBeEmpty()
+            ->info('Encoder profile of the imported recordings. The bundle adds teams_master_broadcastable to the encoder')
             ->end()
             ->end()
         ;
