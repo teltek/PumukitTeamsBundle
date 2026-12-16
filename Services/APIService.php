@@ -58,10 +58,11 @@ class APIService
         $series = $this->getOrCreatePersonalSeriesForApi($user);
 
         $multimediaObject = $this->factoryService->createMultimediaObject($series, true, $user);
-        $this->multimediaObjectUpdaterService->addTeamsData($multimediaObject, $user, $data);
 
         $jobOptions = new JobOptions($this->profile, 2, 'en', []);
         $this->jobCreator->fromUploadedFile($multimediaObject, $file, $jobOptions);
+
+        $this->multimediaObjectUpdaterService->addTeamsData($multimediaObject, $user, $data);
     }
 
     private function getOrCreatePersonalSeriesForApi(User $user): Series
