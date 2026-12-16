@@ -6,7 +6,6 @@ namespace Pumukit\TeamsBundle\Services;
 
 use Doctrine\ODM\MongoDB\DocumentManager;
 use MongoDB\BSON\ObjectId;
-use Pumukit\CoreBundle\Services\i18nService;
 use Pumukit\EncoderBundle\Services\DTO\JobOptions;
 use Pumukit\EncoderBundle\Services\JobCreator;
 use Pumukit\SchemaBundle\Document\MultimediaObject;
@@ -14,60 +13,56 @@ use Pumukit\SchemaBundle\Document\Series;
 use Pumukit\SchemaBundle\Document\User;
 use Pumukit\SchemaBundle\Services\FactoryService;
 use Pumukit\SchemaBundle\Services\PersonalSeriesService;
+use Pumukit\TeamsBundle\PumukitTeamsBundle;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class APIService
 {
-    public const DEFAULT_PROFILE = 'master_copy';
-
     private $documentManager;
     private $multimediaObjectUpdaterService;
     private $jobCreator;
     private $factoryService;
-    private $i18nService;
+    private string $profile;
 
     public function __construct(
         DocumentManager $documentManager,
         MultimediaObjectUpdaterService $multimediaObjectUpdaterService,
         JobCreator $jobCreator,
         FactoryService $factoryService,
-        i18nService $i18nService
+        string $profile
     ) {
         $this->documentManager = $documentManager;
         $this->multimediaObjectUpdaterService = $multimediaObjectUpdaterService;
         $this->jobCreator = $jobCreator;
         $this->factoryService = $factoryService;
-        $this->i18nService = $i18nService;
+        $this->profile = $profile;
     }
 
-    public function find(string $teamsId): bool
+    public function find(User $user, string $teamsId, ?string $contentHash): bool
     {
-        $multimediaObject = $this->documentManager->getRepository(MultimediaObject::class)->findOneBy([
-            'properties.teamsId' => $teamsId,
-        ]);
-
-        if (!$multimediaObject instanceof MultimediaObject) {
-            return false;
+        $identifiers = [['properties.teamsId' => $teamsId]];
+        if (null !== $contentHash) {
+            $identifiers[] = ['properties.'.PumukitTeamsBundle::CONTENT_HASH_PROPERTY => $contentHash];
         }
 
-        return true;
+        $multimediaObject = $this->documentManager->getRepository(MultimediaObject::class)->findOneBy([
+            'properties.'.PumukitTeamsBundle::IMPORTED_BY_PROPERTY => (string) $user->getId(),
+            '$or' => $identifiers,
+        ]);
+
+        return $multimediaObject instanceof MultimediaObject;
     }
 
-    public function create(User $user, string $teamsId, UploadedFile $file, ?string $title = null): void
+    public function create(User $user, ImportData $data, UploadedFile $file): void
     {
         $series = $this->getOrCreatePersonalSeriesForApi($user);
 
         $multimediaObject = $this->factoryService->createMultimediaObject($series, true, $user);
 
-        if (null !== $title && '' !== $title) {
-            $i18nTitle = $this->i18nService->generateI18nText($title);
-            $multimediaObject->setI18nTitle($i18nTitle);
-        }
-
-        $jobOptions = new JobOptions(self::DEFAULT_PROFILE, 2, 'en', []);
+        $jobOptions = new JobOptions($this->profile, 2, 'en', []);
         $this->jobCreator->fromUploadedFile($multimediaObject, $file, $jobOptions);
 
-        $this->multimediaObjectUpdaterService->addTeamsProperty($multimediaObject, $teamsId);
+        $this->multimediaObjectUpdaterService->addTeamsData($multimediaObject, $user, $data);
     }
 
     private function getOrCreatePersonalSeriesForApi(User $user): Series

@@ -1,0 +1,38 @@
+# Encoder profiles that the bundle adds to pumukit_encoder.profiles. An installation can redefine any of them, or
+# any of their options, in its own config/packages/encoder.yaml.
+teams_master_broadcastable:
+  # The Teams recordings are MP4 with H.264 (yuv420p) and AAC, which the browsers play: they are only repackaged with
+  # the index at the start (faststart), in seconds and without loss. Any other file, for example one picked from
+  # OneDrive, is encoded as in video_master_broadcastable. The result is the master and the track that is played,
+  # so no other job is generated.
+  display: true
+  wizard: false
+  master: true
+  target: PUCHWEBTV
+  tags: html5 podcast
+  format: mp4
+  codec: h264
+  mime_type: 'video/mp4'
+  extension: mp4
+  resolution_hor: 0
+  resolution_ver: 0
+  bitrate: 1 Mbps
+  framerate: 25
+  channels: 1
+  audio: false
+  bat: |
+    if [ "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,pix_fmt -of csv=p=0 "{{input}}")" = "h264,yuv420p" ] && [ "$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "{{input}}")" = "aac" ]; then
+      ffmpeg -y -i "{{input}}" -map 0:v:0 -map 0:a:0 -c copy -movflags +faststart "{{output}}"
+    else
+      ffmpeg -y -i "{{input}}" -acodec libfdk_aac -b:a 128k -ac 2 -ar 44100 -vcodec libx264 -preset slow -crf 22 -pix_fmt yuv420p -movflags faststart -threads 0 "{{output}}"
+    fi
+  streamserver:
+    name: Localhost
+    type: download
+    host: 127.0.0.1
+    description: Local download server
+    dir_out: "%pumukit.downloads_dir%"
+    url_out: "%pumukit.downloads_url%"
+  app: ffmpeg
+  rel_duration_size: 1
+  rel_duration_trans: 1
